@@ -1,0 +1,11 @@
+{
+  "name": "mdf-fabricator",
+  "version": "0.1.0",
+  "description": "Claude Code plugin for publishing materials science datasets to the Materials Data Facility (MDF)",
+  "author": {
+    "name": "Hayden",
+    "email": "hayden@example.com"
+  },
+  "keywords": ["materials-science", "datasets", "mdf", "publishing", "globus"],
+  "license": "MIT"
+}
