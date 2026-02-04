@@ -1,21 +1,32 @@
 ---
 name: publish
-description: Interactive workflow to publish a materials science dataset to MDF
+description: Interactive workflow to publish a materials science dataset to MDF with support for automatic metadata extraction from PDFs and DOIs
 ---
 
 # MDF Publish Command
 
-This command guides the user through an interactive workflow to collect dataset metadata and generate a Python publishing script for MDF submission. The workflow ensures all required information is gathered and produces a reviewable script that the user can execute at their discretion.
+This command guides the user through an interactive workflow to collect dataset metadata and generate a Python publishing script for MDF submission. The workflow supports automatic metadata extraction from PDFs or DOIs to reduce manual data entry, and can configure both local and remote data sources.
 
 ## Workflow Overview
 
+**Single dataset:**
 1. Check prerequisites (optionally run quick environment check)
 2. Load user defaults from settings (if available)
-3. Collect required metadata interactively
-4. Collect optional metadata
-5. Generate Python publishing script
-6. Save script to file
-7. Provide execution instructions
+3. **Select metadata source** (manual, DOI, or PDF)
+4. Extract/collect required metadata
+5. Determine data source location (local or remote)
+6. Collect optional metadata
+7. Generate Python publishing script
+8. Save script to file
+9. Provide execution instructions
+
+**Batch mode** (automatically detected when user provides multiple datasets):
+1. Parse DOI + data location pairs from user input
+2. Fetch metadata for each DOI from doi.org API
+3. Resolve each data location (local, remote endpoint, or URL)
+4. Present summary of all datasets for confirmation
+5. Generate batch publishing script
+6. Provide execution instructions
 
 ## Step 1: Prerequisites Check
 
@@ -39,23 +50,100 @@ python -c "import globus_sdk" 2>/dev/null
 
 ## Step 2: Load User Settings
 
-Check for user settings in `.claude/mdf-fabricator.local.md`:
+Check for user settings in `.claude/mdf-skill.local.md`:
 
 ```bash
-test -f .claude/mdf-fabricator.local.md
+test -f .claude/mdf-skill.local.md
 ```
 
 **If settings file exists:**
 - Read the file to extract default values from YAML frontmatter
 - Look for fields: `author.name`, `author.email`, `affiliation`, `organization`, `globus_endpoint`
 - Use these as default values in the workflow (but allow overrides)
-- Inform user: "Using your saved settings from .claude/mdf-fabricator.local.md"
+- Inform user: "Using your saved settings from .claude/mdf-skill.local.md"
 
 **If no settings file:**
 - Proceed with empty defaults
 - At the end, offer to save settings for future use
 
-## Step 3: Collect Required Metadata
+## Step 3: Select Metadata Source
+
+**Use AskUserQuestion**: "How would you like to provide metadata for this dataset?"
+
+Options:
+1. **From DOI** (Recommended if you have a related publication) - Automatically fetch metadata from doi.org
+2. **From PDF** - Extract metadata from a research paper PDF
+3. **Manual entry** - Enter all metadata manually
+
+### Option A: From DOI
+
+**Question**: "Enter the DOI of the related publication (e.g., 10.1038/s41586-023-12345-6):"
+
+**Processing:**
+1. Validate DOI format (must start with "10.")
+2. Fetch metadata from doi.org API:
+   ```bash
+   curl -sLH "Accept: application/vnd.citationstyles.csl+json" "https://doi.org/[DOI]"
+   ```
+3. Extract fields: title, authors, abstract (for description), affiliations, publisher
+
+**Present extracted metadata:**
+```
+Fetched metadata from DOI:
+==========================
+Title: [extracted title]
+Authors: [author list]
+Abstract: [first 200 chars...]
+
+Would you like to:
+1. Use this metadata (you can still modify fields)
+2. Enter different DOI
+3. Switch to manual entry
+```
+
+**Also check for data availability information:**
+- Look for "data-availability" or similar fields in DOI metadata
+- If present, suggest as potential data source location
+
+### Option B: From PDF
+
+**Question**: "Enter the path to the research paper PDF:"
+
+**Validation:**
+- Check file exists
+- Check file is a PDF
+
+**Processing:**
+1. Extract embedded PDF metadata (title, author, subject, keywords)
+2. Extract text from first few pages
+3. Search for:
+   - Abstract section
+   - DOIs mentioned in the paper
+   - Data availability statements
+   - Repository URLs (Zenodo, Figshare, GitHub, etc.)
+
+**Present extracted metadata:**
+```
+Extracted from PDF:
+==================
+Title: [from metadata or first heading]
+Authors: [from metadata]
+DOIs found: [list of DOIs in paper]
+Data locations mentioned:
+  - [URL 1]
+  - [URL 2]
+
+Would you like to:
+1. Use this as a starting point
+2. Fetch additional metadata from one of the DOIs found
+3. Switch to manual entry
+```
+
+### Option C: Manual Entry
+
+Proceed directly to Step 4 (Collect Required Metadata).
+
+## Step 4: Collect Required Metadata
 
 Use `AskUserQuestion` tool to collect required metadata interactively. Present questions one at a time or in logical groups.
 
@@ -140,7 +228,17 @@ Use `AskUserQuestion` tool to collect required metadata interactively. Present q
 - Warn if too long (> 100 characters)
 - Reject if contains invalid characters
 
-### Dataset Path
+### Dataset Path / Data Source
+
+**Use AskUserQuestion**: "Where is your dataset located?"
+
+Options:
+1. **Local directory** - Data is on this computer (uses Globus Connect Personal)
+2. **Remote Globus endpoint** - Data is on a remote server/HPC system
+3. **HTTPS URL** - Data is accessible via web URL (e.g., Zenodo, Figshare)
+4. **From DOI/PDF metadata** - Use data location found during metadata extraction
+
+### Option A: Local Directory
 
 **Question**: "What is the absolute path to your dataset directory?"
 
@@ -156,7 +254,73 @@ Use `AskUserQuestion` tool to collect required metadata interactively. Present q
 - Warn if path doesn't exist
 - Offer to help locate the correct path
 
-## Step 4: Collect Optional Metadata
+**Generated script will use:**
+```python
+from globus_sdk import LocalGlobusConnectPersonal
+local_ep = LocalGlobusConnectPersonal()
+endpoint_id = local_ep.endpoint_id
+```
+
+### Option B: Remote Globus Endpoint
+
+**Questions**:
+1. "What is the Globus endpoint ID? (e.g., ddb59aef-6d04-11e5-ba46-22000b92c6ec)"
+2. "What is the path to the dataset on that endpoint? (e.g., /projects/my_project/data)"
+
+**Guidance**:
+- Find your endpoint at https://app.globus.org/file-manager
+- Common endpoints: ALCF, NERSC, university HPC systems
+- Path should be the full path as it appears in Globus
+
+**Validation**:
+- Endpoint ID should be a valid UUID format
+- Path should start with /
+
+**Generated script will use:**
+```python
+# Remote endpoint - no LocalGlobusConnectPersonal needed
+endpoint_id = "[provided_endpoint_id]"
+data_path = "[provided_path]"
+```
+
+### Option C: HTTPS URL
+
+**Question**: "What is the URL to the dataset?"
+
+**Guidance**:
+- For Zenodo: https://zenodo.org/record/12345678/files/dataset.zip
+- For Figshare: https://figshare.com/articles/.../files/...
+- Must be a direct link to the data
+
+**Validation**:
+- Must be a valid HTTPS URL
+- Optionally test that URL is accessible
+
+**Generated script will use:**
+```python
+# HTTPS data source - no Globus endpoint needed
+client.add_data_source("[provided_url]")
+```
+
+### Option D: From DOI/PDF Metadata
+
+If data locations were found during metadata extraction:
+
+**Present options**:
+```
+Data locations found during metadata extraction:
+1. Zenodo: https://zenodo.org/record/12345678
+2. GitHub: https://github.com/user/repo
+
+Which would you like to use?
+```
+
+**Processing**:
+- If Zenodo/Figshare, can use HTTPS URL directly
+- If GitHub, may need to determine specific release/archive URL
+- If institutional repository, may need to find Globus endpoint
+
+## Step 5: Collect Optional Metadata
 
 Ask user if they want to provide optional metadata:
 
@@ -204,7 +368,7 @@ Ask user if they want to provide optional metadata:
 - "MDF Open" is standard for public, open datasets
 - Use a different organization only if you have a specific agreement with MDF
 
-## Step 5: Confirm Metadata
+## Step 6: Confirm Metadata
 
 Before generating the script, display a summary of all collected metadata:
 
@@ -227,7 +391,7 @@ Keywords: [keywords] (if provided)
 - Yes, generate publishing script
 - No, let me modify some fields (ask which ones to change)
 
-## Step 6: Generate Publishing Script
+## Step 7: Generate Publishing Script
 
 Create a Python script with all metadata filled in. Use the template from `skills/mdf-publishing/examples/example-publishing-script.py` as a base.
 
@@ -256,7 +420,7 @@ else:
     globus_path = data_path.absolute()
 ```
 
-## Step 7: Save Script to File
+## Step 8: Save Script to File
 
 Save the generated script to the current directory:
 
@@ -271,7 +435,7 @@ Save the generated script to the current directory:
 - Confirm: "✓ Publishing script saved to: publish_to_mdf.py"
 - Make script executable: `chmod +x publish_to_mdf.py`
 
-## Step 8: Provide Execution Instructions
+## Step 9: Provide Execution Instructions
 
 After successfully generating and saving the script:
 
@@ -313,12 +477,12 @@ Need help?
 When you're ready, run: python publish_to_mdf.py
 ```
 
-## Step 9: Offer to Save Settings (Optional)
+## Step 10: Offer to Save Settings (Optional)
 
 If no settings file exists, offer to save user's information for future use:
 
 **Use AskUserQuestion**: "Would you like to save these settings for future publishing?"
-- Yes, save for this project (.claude/mdf-fabricator.local.md)
+- Yes, save for this project (.claude/mdf-skill.local.md)
 - No, don't save
 
 **If yes, create settings file**:
@@ -333,7 +497,7 @@ organization: "[organization]"
 globus_endpoint: "[endpoint_id if can be determined]"
 ---
 
-# MDF Fabricator Settings
+# MDF Skill Settings
 
 Your personal defaults for MDF dataset publishing.
 These values will be used as defaults in future workflows.
@@ -412,7 +576,76 @@ Share these tips during the workflow:
 - "Example: nmc-xrd-2024 or lipf6-raman-v2"
 - "Keep it short but descriptive"
 
-## Example Full Workflow
+## Example: Single Dataset Workflow
 
 ```
 User: /mdf:publish
+
+Claude: I'll help you publish a dataset to MDF. First, let me check your environment...
+        ✓ Python 3.11, venv active, packages installed
+
+        How would you like to provide metadata?
+        1. From DOI (recommended)
+        2. From PDF
+        3. Manual entry
+
+User: From DOI - 10.1038/s41586-023-12345
+
+Claude: Fetching metadata from doi.org...
+
+        Found:
+        - Title: "High-Capacity Battery Cathode Materials"
+        - Authors: Jane Doe, John Smith
+        - Abstract: "We present novel cathode materials..."
+
+        Where is the dataset located?
+
+User: /Users/me/research/battery-data
+
+Claude: [Generates publish_to_mdf.py with all metadata filled in]
+```
+
+## Example: Batch Workflow
+
+```
+User: Publish these datasets to MDF:
+      - 10.1038/paper1 - /projects/xrd-data
+      - 10.1016/paper2 - https://zenodo.org/record/12345
+      - 10.1021/paper3 - alcf#eagle:/lus/theta/polymer
+
+Claude: I'll publish these 3 datasets. Fetching metadata...
+
+        1. "XRD Analysis of NMC Cathodes" (Doe et al.)
+           Data: /projects/xrd-data (local)
+           Source name: nmc-xrd-analysis-2024
+
+        2. "Electrolyte Conductivity Study" (Smith et al.)
+           Data: https://zenodo.org/record/12345
+           Source name: electrolyte-conductivity-2024
+
+        3. "Polymer Thermal Properties" (Johnson et al.)
+           Data: alcf#eagle:/lus/theta/polymer (remote)
+           Source name: polymer-thermal-2024
+
+        Ready to generate publishing script for all 3?
+
+User: Yes
+
+Claude: [Generates publish_batch.py]
+
+        Script saved. For the local dataset, ensure Globus Connect
+        Personal is running. Run: python publish_batch.py
+```
+
+## Data Location Shorthand
+
+When providing data locations in batch mode, these formats are supported:
+
+| Format | Example | Resolves To |
+|--------|---------|-------------|
+| Local path | `/projects/data` | Globus Connect Personal |
+| HTTPS URL | `https://zenodo.org/...` | Direct HTTPS source |
+| Zenodo shorthand | `zenodo:12345` | `https://zenodo.org/record/12345` |
+| Figshare shorthand | `figshare:12345` | Figshare URL |
+| Endpoint ID | `abc123-def:/path` | Remote Globus endpoint |
+| Named endpoint | `alcf#eagle:/path` | Well-known endpoint lookup |

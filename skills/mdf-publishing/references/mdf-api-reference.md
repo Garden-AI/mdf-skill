@@ -32,7 +32,7 @@ On first use, opens browser for Globus authentication. Credentials cached in `~/
 
 ### create_dc_block()
 
-Creates Dublin Core metadata block (required for all submissions).
+Creates DataCite metadata block (required for all submissions).
 
 **Signature:**
 ```python
@@ -83,7 +83,7 @@ client.create_dc_block(
 
 ### add_custom_block()
 
-Adds custom metadata beyond Dublin Core.
+Adds custom metadata beyond DataCite.
 
 **Signature:**
 ```python
@@ -400,7 +400,7 @@ except ValueError as e:
 ```python
 # Check required fields are set
 if not client._dc_block:
-    raise ValueError("Dublin Core block not created")
+    raise ValueError("DataCite block not created")
 if not client._source_name:
     raise ValueError("Source name not set")
 if not client._data_sources:

@@ -1,15 +1,17 @@
-# MDF Fabricator
+# MDF Skill
 
 Claude Code plugin for publishing materials science datasets to the Materials Data Facility (MDF).
 
 ## Overview
 
-MDF Fabricator simplifies the process of publishing materials science datasets to the Materials Data Facility by providing:
+MDF Skill simplifies the process of publishing materials science datasets to the Materials Data Facility by providing:
 
+- **Automatic metadata extraction** from PDFs and DOIs via doi.org API
 - Interactive workflow for collecting dataset metadata
 - Automatic environment validation (virtual environment, dependencies, Globus Connect)
 - Dataset structure validation before publishing
 - Python script generation for MDF submission
+- Support for both local and remote data sources (not just Globus Connect Personal)
 - Configurable user defaults to streamline repeat publishing
 
 ## Features
@@ -29,7 +31,7 @@ MDF Fabricator simplifies the process of publishing materials science datasets t
 
 ### Settings
 
-Store your default metadata in `.claude/mdf-fabricator.local.md` to speed up repeat publishing:
+Store your default metadata in `.claude/mdf-skill.local.md` to speed up repeat publishing:
 
 ```markdown
 ---
@@ -41,7 +43,7 @@ organization: "MDF Open"
 globus_endpoint: "your-endpoint-id"
 ---
 
-# MDF Fabricator Settings
+# MDF Skill Settings
 
 Your personal defaults for MDF dataset publishing.
 ```
@@ -60,14 +62,14 @@ Before using this plugin, ensure you have:
 ### From Local Directory
 
 ```bash
-cc --plugin-dir /Users/hayden/code/mdf-fabricator
+cc --plugin-dir /Users/hayden/code/mdf-skill
 ```
 
 ### For Development
 
 ```bash
 git clone <repository-url>
-cd mdf-fabricator
+cd mdf-skill
 cc --plugin-dir .
 ```
 
@@ -136,7 +138,7 @@ It checks for:
 
 ### User Defaults
 
-Create `.claude/mdf-fabricator.local.md` to store your default metadata:
+Create `.claude/mdf-skill.local.md` to store your default metadata:
 
 ```markdown
 ---
@@ -148,7 +150,7 @@ organization: "MDF Open"
 globus_endpoint: "abc123-endpoint-id"
 ---
 
-# MDF Fabricator Settings
+# MDF Skill Settings
 
 These defaults will be used for all MDF publishing workflows.
 You'll still be prompted to confirm or override them.
